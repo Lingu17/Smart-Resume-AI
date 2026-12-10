@@ -1,56 +1,112 @@
-from flask import Flask, render_template, request, jsonify
+"""Smart Resume AI: rule-based ATS report plus Groq-powered coaching."""
+
+import logging
 import os
+
 from dotenv import load_dotenv
-from groq import Groq
-from werkzeug.utils import secure_filename
-from resume_parser import parse_resume
+from flask import Flask, jsonify, render_template, request
+from werkzeug.exceptions import RequestEntityTooLarge
+
+import ai
+import ats
+from resume_parser import ResumeParseError, extract_text
 
 load_dotenv()
+logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
+
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024  # 5 MB
 
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-if not GROQ_API_KEY:
-    print("Warning: GROQ_API_KEY not set. Chat will not work.")
-client = Groq(api_key=GROQ_API_KEY)
 
-UPLOAD_FOLDER = "uploads"
-app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+def _error(message, status=400):
+    return jsonify({"error": message}), status
 
-@app.route("/")
+
+def _json_body() -> dict:
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
+@app.errorhandler(RequestEntityTooLarge)
+def too_large(_):
+    return _error("The file is larger than 5 MB.", 413)
+
+
+@app.get("/")
 def index():
-    return render_template("index.html", result=None)
+    return render_template("index.html", ai_enabled=ai.is_configured())
 
-@app.route("/upload", methods=["POST"])
-def upload():
+
+@app.get("/healthz")
+def healthz():
+    return jsonify({"status": "ok", "ai_enabled": ai.is_configured()})
+
+
+@app.post("/api/analyze")
+def analyze():
     file = request.files.get("resume")
-    if not file or file.filename == "":
-        return render_template("index.html", result={"ai_feedback": "No file selected."})
-
-    filename = secure_filename(file.filename)
-    filepath = os.path.join(app.config["UPLOAD_FOLDER"], filename)
-    file.save(filepath)
-    
-    data = parse_resume(client, filepath)
-    return render_template("index.html", result=data)
-
-@app.route("/chat", methods=["POST"])
-def chat():
-    user_msg = request.json.get("message", "")
+    if not file or not file.filename:
+        return _error("Please choose a resume file.")
+    job_description = (request.form.get("job_description") or "")[:6000]
     try:
-        response = client.chat.completions.create(
-            model="llama-3.1-8b-instant",
-            messages=[
-                {"role": "system", "content": "You are a concise AI career coach."},
-                {"role": "user", "content": user_msg}
-            ],
-            temperature=0.1,
-            max_tokens=500
-        )
-        return jsonify({"reply": response.choices[0].message.content})
-    except Exception as e:
-        return jsonify({"reply": f"Error: {str(e)}. Make sure GROQ_API_KEY is set."})
+        text = extract_text(file.read(), file.filename)
+    except ResumeParseError as exc:
+        return _error(str(exc), 422)
+
+    report = ats.analyze(text, job_description)
+    result = {"report": report, "resume_text": text, "ai": None, "ai_error": None}
+    if request.form.get("use_ai", "true") != "false":
+        try:
+            result["ai"] = ai.ai_review(text, job_description)
+        except ai.AIUnavailable as exc:
+            result["ai_error"] = str(exc)
+    return jsonify(result)
+
+
+@app.post("/api/rewrite")
+def rewrite():
+    data = _json_body()
+    bullet = str(data.get("bullet", "")).strip()
+    if len(bullet) < 10:
+        return _error("Paste a bullet point of at least 10 characters.")
+    try:
+        return jsonify({"options": ai.rewrite_bullet(bullet, str(data.get("role", ""))[:80])})
+    except ai.AIUnavailable as exc:
+        return _error(str(exc), 503)
+
+
+@app.post("/api/cover-letter")
+def cover_letter():
+    data = _json_body()
+    resume_text = str(data.get("resume_text", ""))
+    jd = str(data.get("job_description", "")).strip()
+    if len(resume_text) < 100:
+        return _error("Analyze a resume first.")
+    if len(jd) < 50:
+        return _error("Paste the job description (at least 50 characters).")
+    try:
+        return jsonify({"letter": ai.cover_letter(resume_text, jd, str(data.get("tone", "professional")))})
+    except ai.AIUnavailable as exc:
+        return _error(str(exc), 503)
+
+
+@app.post("/api/chat")
+def chat():
+    data = _json_body()
+    message = str(data.get("message", "")).strip()
+    if not message:
+        return _error("Type a question first.")
+    history = data.get("history") if isinstance(data.get("history"), list) else []
+    try:
+        reply = ai.coach_reply(message, history, str(data.get("resume_text", "")))
+    except ai.AIUnavailable as exc:
+        return _error(str(exc), 503)
+    return jsonify({"reply": reply})
+
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port)
+    app.run(
+        host=os.environ.get("HOST", "127.0.0.1"),
+        port=int(os.environ.get("PORT", 5000)),
+        debug=os.environ.get("FLASK_DEBUG") == "1",
+    )

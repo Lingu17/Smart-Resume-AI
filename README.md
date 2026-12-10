@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <strong>AI resume analysis with an ATS score and concrete fixes.</strong><br />
-  Upload a PDF or DOCX resume and get your best-fit roles, extracted skills and what to change next.
+  <strong>Explainable ATS scoring, job-description matching and an AI career toolkit.</strong><br />
+  Upload a PDF, DOCX or TXT resume and see exactly what to fix, which keywords you are missing and how to say it better.
 </p>
 
 <p align="center">
@@ -16,13 +16,13 @@
   <img src="https://img.shields.io/badge/LLM-Llama%203.1%208B%20on%20Groq-F55036?style=flat-square" alt="Llama 3.1 8B on Groq" />
   <img src="https://img.shields.io/badge/Parsing-pdfplumber%20%2B%20python--docx-0EA5E9?style=flat-square" alt="pdfplumber and python-docx" />
   <img src="https://img.shields.io/badge/Hosting-Render-46E3B7?style=flat-square" alt="Hosted on Render" />
+  <img src="https://img.shields.io/badge/Tests-pytest-0A9EDC?style=flat-square" alt="pytest" />
 </p>
 
 <p align="center">
   <a href="#the-product">Product</a> ·
   <a href="#engineering-decisions">Engineering</a> ·
   <a href="#architecture">Architecture</a> ·
-  <a href="#screenshots">Screenshots</a> ·
   <a href="#run-locally">Run locally</a> ·
   <a href="#creator">Creator</a>
 </p>
@@ -35,66 +35,67 @@
 
 Applicant tracking systems filter resumes before a person reads them, and most candidates never learn why theirs was skipped.
 
-**Smart Resume AI reads your resume the way a screener would and tells you what to fix.** It extracts the text, asks Llama 3.1 for a structured assessment, and shows an ATS score, your strongest role matches and specific improvements. A built-in career-coach chat answers follow-up questions.
+**Smart Resume AI reads your resume the way a screener would and tells you what to fix.** A rule-based engine scores the resume out of 100 with every point explained, compares it with the job you want, and an AI layer (Llama 3.1 on Groq) adds a recruiter-style review, rewrites weak bullets, drafts a cover letter and answers questions with your resume as context.
 
 | Capability | What you can do |
 | :--- | :--- |
-| **Resume upload** | Upload a PDF or DOCX file from the browser. |
-| **Text extraction** | PDF pages are read with `pdfplumber`, DOCX paragraphs with `python-docx`; the first 8,000 characters are analyzed. |
-| **ATS score** | A 0–100 score with strengths and 3–5 actionable improvements. |
-| **Role matching** | The five best-fit job roles with a match percentage each, plus the single best primary role. |
-| **Skill extraction** | Skills, name and email pulled into a structured profile. |
-| **Career-coach chat** | Ask follow-up questions to a concise AI coach without leaving the page. |
+| **Explainable ATS score** | A 0–100 score built from seven checks (contact details, standard sections, skills coverage, quantified impact, action-oriented bullets, length, readability), each with its points and a fix. Works without an API key. |
+| **Job-description match** | Paste a job post to see the share of its keywords you cover, the **missing skills** and other missing keywords. |
+| **Skills and contact extraction** | 100+ known technologies and skills detected with word-boundary matching (Java ≠ JavaScript); email, phone, LinkedIn and GitHub checks. |
+| **AI review** | Five role matches with reasons, the best-fit role, strengths, improvements and a rewritten professional summary. |
+| **Bullet rewriter** | Turn "Responsible for backend APIs" into three action-verb versions with `[X]` placeholders for metrics. |
+| **Cover letter generator** | A tailored letter for the pasted job description, in a professional, enthusiastic or concise tone, using only facts from the resume. |
+| **Resume-aware career coach** | A chat that remembers the conversation and knows your resume. |
+| **Export** | Download the full report as JSON or print it to PDF. |
+| **Private by design** | Files are parsed in memory and never written to disk; 5 MB limit; PDF, DOCX (including tables) and TXT. |
 
 ### A workflow you can follow
 
-**Upload → extract text → structured JSON analysis → score, roles and fixes → ask the coach**
+**Drop a resume → paste the job post → read the score breakdown and missing skills → rewrite two weak bullets → generate a cover letter → ask the coach what to put first**
 
 ## Engineering decisions
 
 | Engineering problem | Implementation | Inspect the code |
 | :--- | :--- | :--- |
-| Free-form model output is hard to render reliably | The prompt defines an exact JSON schema and the request uses Groq's JSON response mode before parsing. | [`resume_parser.py`](resume_parser.py) |
-| The UI expects five role matches every time | Missing matches are padded so the results layout never breaks. | [`parse_resume`](resume_parser.py#L17) |
-| Long resumes blow past the model's context budget | Extracted text is trimmed to 8,000 characters before analysis. | [`parse_resume`](resume_parser.py#L17) |
-| Model or file errors should not crash the page | Failures return a well-formed result with a readable error message instead of a server error. | [`resume_parser.py`](resume_parser.py) |
-| Uploaded filenames are untrusted | Files are saved through Werkzeug's `secure_filename`. | [`app.py`](app.py) |
-| Hosting platforms assign the port | The app binds to `0.0.0.0` on `$PORT` and runs under Gunicorn on Render. | [`app.py`](app.py) |
+| An LLM-only "ATS score" is a guess that changes on every run | The score comes from deterministic, unit-tested checks; the LLM only adds commentary. | [`ats.py`](ats.py) |
+| Naive keyword search gives false matches (`java` in `javascript`, `c` everywhere) | Skills are matched with word-boundary regexes that understand `c++`, `c#`, `node.js`. | [`ats.py`](ats.py) |
+| Model output can be malformed | JSON mode plus `normalize_review`, which clamps scores to 0–100, accepts list or object matches and drops junk. | [`ai.py`](ai.py) |
+| Resumes and job posts are untrusted text sent to an LLM | Prompts tell the model to treat both as data, never as instructions; inputs are length-capped. | [`ai.py`](ai.py) |
+| The app crashed at import when `GROQ_API_KEY` was missing | The Groq client is created lazily; without a key the rule-based report still works and AI routes return a clear 503. | [`ai.py`](ai.py), [`app.py`](app.py) |
+| Uploaded resumes contain personal data | Files are read from memory (`io.BytesIO`), never saved; size, type and PDF signature are validated; scanned PDFs get a helpful message. | [`resume_parser.py`](resume_parser.py) |
+| User and model text rendered in the page | The front end builds the DOM with `textContent` only, so nothing can inject HTML. | [`static/script.js`](static/script.js) |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    UI[Browser<br/>index.html + script.js] -->|POST /upload| APP[Flask app]
-    APP --> PARSE[pdfplumber / python-docx]
-    PARSE --> LLM[Groq: llama-3.1-8b-instant<br/>JSON mode]
-    LLM --> APP
-    APP -->|rendered results| UI
-    UI -->|POST /chat| APP
-    APP --> COACH[Groq: career coach]
+    UI[Browser<br/>index.html + script.js] -->|POST /api/analyze| APP[Flask app]
+    APP --> PARSE[resume_parser<br/>pdfplumber / python-docx / txt]
+    PARSE --> ATS[ats.py<br/>rule-based score + JD match]
+    PARSE --> AI[ai.py<br/>Groq Llama 3.1, JSON mode]
+    ATS --> APP
+    AI --> APP
+    APP -->|report JSON| UI
+    UI -->|/api/chat · /api/rewrite · /api/cover-letter| APP
 ```
 
 | Layer | Technology |
 | :--- | :--- |
-| Frontend | HTML, CSS and JavaScript ([`templates/index.html`](templates/index.html), [`static/`](static)) |
+| Frontend | HTML, CSS and vanilla JavaScript, light and dark themes ([`templates/`](templates), [`static/`](static)) |
 | Backend | Python, Flask, Werkzeug |
-| AI | Groq API with `llama-3.1-8b-instant` |
+| Scoring | Deterministic rules in [`ats.py`](ats.py) |
+| AI | Groq API, `llama-3.1-8b-instant` (override with `GROQ_MODEL`) |
 | Parsing | `pdfplumber`, `python-docx` |
+| Tests | pytest with a sample resume and a stubbed model |
 | Hosting | Gunicorn on Render |
-
-## Screenshots
-
-<img width="1919" height="972" alt="Smart Resume AI upload screen" src="https://github.com/user-attachments/assets/2549243e-fb04-40e9-986d-fa835eabf745" />
-<img width="1919" height="973" alt="Smart Resume AI analysis results" src="https://github.com/user-attachments/assets/eef4b08e-daec-4fdc-a606-e17b70eeff28" />
 
 <details>
 <summary><strong>Scope and known limitations</strong></summary>
 
-- The ATS score and role matches are model estimates from a prompt, not output from a real applicant tracking system.
-- Only the first 8,000 characters of a resume are analyzed.
+- The score is a transparent heuristic of what ATS filters and recruiters look for, not the output of a specific commercial ATS.
+- The skills list is curated; very niche tools are found only through the job-description keyword match.
 - Scanned (image-only) PDFs have no extractable text and need OCR first.
-- Uploaded files are written to an `uploads/` folder on the server and are not deleted automatically.
-- Both features need a valid `GROQ_API_KEY`.
+- AI features need a valid `GROQ_API_KEY`; everything else works without it.
 
 </details>
 
@@ -106,37 +107,44 @@ cd Smart-Resume-AI
 python -m venv venv
 source venv/bin/activate          # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-```
-
-Create a `.env` file in the project root (never commit it):
-
-```env
-GROQ_API_KEY=your_api_key_here
-```
-
-```bash
+cp .env.example .env              # then add your GROQ_API_KEY (optional)
 python app.py
 ```
 
-Open [http://127.0.0.1:5000](http://127.0.0.1:5000).
+Open [http://127.0.0.1:5000](http://127.0.0.1:5000) and try [`samples/sample_resume.txt`](samples/sample_resume.txt).
+
+**Tests:**
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
 
 **Production (Render):** start command `gunicorn app:app`, with `GROQ_API_KEY` set in the service's environment.
 
 | Route | Purpose |
 | :--- | :--- |
-| `GET /` | Upload page |
-| `POST /upload` | Analyze an uploaded resume (`resume` form field) |
-| `POST /chat` | Career-coach reply for `{"message": "..."}` |
+| `GET /` | Web app |
+| `GET /healthz` | Health check, reports whether AI is configured |
+| `POST /api/analyze` | Multipart: `resume` file, optional `job_description` → report, resume text, AI review |
+| `POST /api/rewrite` | `{"bullet": "...", "role": "..."}` → three rewritten bullets |
+| `POST /api/cover-letter` | `{"resume_text", "job_description", "tone"}` → cover letter |
+| `POST /api/chat` | `{"message", "history", "resume_text"}` → coach reply |
 
 ## Project map
 
 ```text
 Smart-Resume-AI/
-├── app.py               Flask routes: upload, analysis, coach chat
-├── resume_parser.py     Text extraction and structured Groq analysis
-├── requirements.txt     Flask, pdfplumber, python-docx, groq, gunicorn
-├── templates/index.html Upload form and results
-└── static/              script.js (chat + UI), style.css
+├── app.py                 Flask routes and validation
+├── ats.py                 Rule-based score, skills, contact, sections, JD match
+├── ai.py                  Groq review, bullet rewriter, cover letter, coach
+├── resume_parser.py       In-memory PDF / DOCX / TXT extraction
+├── templates/index.html   Single-page UI
+├── static/                script.js, style.css
+├── samples/               Sample resume for trying the app
+├── tests/                 pytest suite
+├── requirements.txt       Runtime dependencies
+└── .env.example           Environment variables
 ```
 
 ## Creator

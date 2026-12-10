@@ -1,185 +1,167 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Smart Resume AI | Pro Analysis</title>
-
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-
-    <!-- Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-
-    <!-- Custom CSS -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-
-    <!-- Custom JS -->
-    <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Upload a resume to get a transparent ATS score, job-description match, AI review, bullet rewrites, a cover letter and a career coach.">
+  <title>Smart Resume AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='script.js') }}" defer></script>
 </head>
-
-<body>
-    <!-- Dynamic AI Background -->
-    <div class="bg-image"></div>
-    <div class="bg-grid"></div>
-    <div class="bg-glow"></div>
-
-    <!-- Loader -->
-    <div class="loader-overlay" id="loader">
-        <div class="spinner"></div>
-        <h3>Analyzing Resume</h3>
-        <p>Extracting skills and finding the perfect role with AI...</p>
+<body data-ai-enabled="{{ 'true' if ai_enabled else 'false' }}">
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="/"><span class="logo" aria-hidden="true">◆</span> Smart Resume AI</a>
+      <span class="pill {{ 'pill-ok' if ai_enabled else 'pill-warn' }}">
+        {{ 'AI features on' if ai_enabled else 'AI off · rule-based report only' }}
+      </span>
     </div>
+  </header>
 
-    <div class="container">
-        <header>
-            <h1>Smart Resume AI</h1>
-            <p class="subtitle">AI-powered Resume Analyzer & Interactive Career Coach</p>
-        </header>
+  <main class="wrap">
+    <section class="hero">
+      <h1>Know exactly how your resume reads to an ATS.</h1>
+      <p>A transparent score you can act on, a match against the job you want, and an AI coach to fix the gaps.</p>
+    </section>
 
-        <!-- Upload Section -->
-        <div class="upload-card glass">
-            <form action="/upload" method="post" enctype="multipart/form-data" id="uploadForm">
-                <h3 style="margin-bottom: 1.5rem;"><i class="fa-solid fa-cloud-arrow-up"
-                        style="color: var(--primary);"></i> Upload your Resume</h3>
+    <section class="card upload-card" aria-labelledby="upload-title">
+      <h2 id="upload-title" class="sr-only">Analyze a resume</h2>
+      <form id="analyzeForm">
+        <label class="dropzone" id="dropzone" for="fileInput">
+          <input type="file" id="fileInput" name="resume" accept=".pdf,.docx,.txt" hidden>
+          <span class="dz-icon" aria-hidden="true">⬆</span>
+          <strong id="fileLabel">Drop your resume here or click to browse</strong>
+          <small>PDF, DOCX or TXT · up to 5 MB · processed in memory, never stored</small>
+        </label>
+        <details class="jd" id="jdDetails">
+          <summary>Add a job description <span class="muted">(optional, unlocks keyword match and cover letter)</span></summary>
+          <textarea id="jobDescription" rows="6" maxlength="6000" placeholder="Paste the job posting here..."></textarea>
+        </details>
+        <div class="form-row">
+          <p class="error" id="formError" role="alert"></p>
+          <button class="btn btn-primary" type="submit" id="analyzeBtn">Analyze resume</button>
+        </div>
+      </form>
+    </section>
 
-                <div style="display: flex; gap: 1rem; justify-content: center; align-items: center; flex-wrap: wrap;">
-                    <div class="file-input-wrapper">
-                        <button type="button" class="btn btn-secondary">
-                            <i class="fa-solid fa-file-pdf"></i> Choose File (PDF/DOCX)
-                        </button>
-                        <input type="file" name="resume" accept=".pdf,.docx" id="fileInput" required>
-                    </div>
+    <section id="results" class="results" hidden aria-live="polite">
+      <div class="results-head">
+        <h2>Your report</h2>
+        <div class="actions">
+          <button class="btn btn-ghost" type="button" id="downloadBtn">Download JSON</button>
+          <button class="btn btn-ghost" type="button" onclick="window.print()">Print / PDF</button>
+        </div>
+      </div>
 
-                    <span id="fileNameDisplay" style="font-size: 0.95rem; color: var(--text-muted);">No file
-                        selected</span>
+      <div class="grid">
+        <article class="card score-card">
+          <div class="ring" id="scoreRing" style="--value:0"><span id="scoreValue">0</span><small>/100</small></div>
+          <div>
+            <h3>ATS readiness</h3>
+            <p class="grade" id="scoreGrade"></p>
+            <p class="muted small">Rule-based and explainable: every point comes from a check below.</p>
+          </div>
+        </article>
 
-                    <button type="submit" class="btn">
-                        <i class="fa-solid fa-wand-magic-sparkles"></i> Analyze Resume
-                    </button>
-                </div>
-            </form>
+        <article class="card" id="matchCard" hidden>
+          <h3>Job description match</h3>
+          <div class="meter"><div class="meter-fill" id="matchFill"></div></div>
+          <p><strong id="matchScore"></strong> of the posting's keywords appear in your resume.</p>
+          <h4>Missing skills</h4>
+          <div class="chips chips-missing" id="missingSkills"></div>
+          <h4>Other missing keywords</h4>
+          <div class="chips chips-soft" id="missingKeywords"></div>
+        </article>
+
+        <article class="card span-2">
+          <h3>Score breakdown</h3>
+          <ul class="checks" id="breakdown"></ul>
+        </article>
+
+        <article class="card">
+          <h3>Contact &amp; sections</h3>
+          <ul class="ticks" id="ticks"></ul>
+          <p class="muted small" id="stats"></p>
+        </article>
+
+        <article class="card">
+          <h3>Skills detected <span class="count" id="skillCount"></span></h3>
+          <div class="chips" id="skills"></div>
+        </article>
+      </div>
+
+      <div class="card ai-card" id="aiCard">
+        <h3>AI review</h3>
+        <p class="muted" id="aiStatus"></p>
+        <div id="aiBody" hidden>
+          <p class="headline"><span id="aiName"></span> <span class="muted" id="aiHeadline"></span></p>
+          <p>Best-fit role: <strong id="aiBestRole"></strong></p>
+          <ul class="roles" id="aiRoles"></ul>
+          <div class="two-col">
+            <div><h4>Strengths</h4><ul id="aiStrengths"></ul></div>
+            <div><h4>Improvements</h4><ul id="aiImprovements"></ul></div>
+          </div>
+          <h4>Suggested summary</h4>
+          <blockquote id="aiSummary"></blockquote>
+          <button class="btn btn-ghost small" type="button" data-copy="aiSummary">Copy summary</button>
+        </div>
+      </div>
+
+      <section class="card tools">
+        <div class="tabs" role="tablist">
+          <button role="tab" class="tab active" data-tab="coach" aria-selected="true">Career coach</button>
+          <button role="tab" class="tab" data-tab="rewrite" aria-selected="false">Bullet rewriter</button>
+          <button role="tab" class="tab" data-tab="letter" aria-selected="false">Cover letter</button>
         </div>
 
-        {% if result %}
-        <div class="layout-grid">
-            <!-- Left Column: Resume Insights -->
-            <div class="result-card glass">
-                <h2 class="section-title"><i class="fa-solid fa-chart-pie"></i> Resume Insights</h2>
-
-                <!-- Info Grid -->
-                <div class="info-grid">
-                    <div class="info-box">
-                        <h3><i class="fa-solid fa-user"></i> Name</h3>
-                        <p>{{ result.name or "Not found" }}</p>
-                    </div>
-
-                    <div class="info-box">
-                        <h3><i class="fa-solid fa-envelope"></i> Email</h3>
-                        <p style="font-size: 0.95rem; word-break: break-all;">{{ result.email or "Not found" }}</p>
-                    </div>
-
-                    <div class="info-box highlight-box">
-                        <h3><i class="fa-solid fa-briefcase"></i> Best Job Role</h3>
-                        <p>{{ result.best_job_role or (result.job_matches[0][0] if result.job_matches else "No match
-                            found") }}</p>
-                    </div>
-                </div>
-
-                <!-- Skills -->
-                <h3 class="section-title"><i class="fa-solid fa-brain"></i> Skills Detected</h3>
-                <div class="skills">
-                    {% if result.skills %}
-                    {% for skill in result.skills %}
-                    <span class="skill-tag">{{ skill }}</span>
-                    {% endfor %}
-                    {% else %}
-                    <p style="color: var(--text-muted);">No skills detected</p>
-                    {% endif %}
-                </div>
-
-                <!-- Job Matches -->
-                <h3 class="section-title"><i class="fa-solid fa-bullseye"></i> Top Job Matches</h3>
-                <div class="job-matches">
-                    {% if result.job_matches %}
-                    {% for job, score in result.job_matches %}
-                    <div class="progress-box">
-                        <p>{{ job }} <span>{{ score }}%</span></p>
-                        <div class="progress">
-                            <div class="progress-bar" style="width: 0%;" data-target="{{ score }}%"></div>
-                        </div>
-                    </div>
-                    {% endfor %}
-                    {% else %}
-                    <p style="color: var(--text-muted);">No job matches found</p>
-                    {% endif %}
-                </div>
-
-                <!-- ATS & Feedback -->
-                <h3 class="section-title"><i class="fa-solid fa-star"></i> ATS Score & Improvements</h3>
-
-                <div
-                    style="display: flex; align-items: center; gap: 1.5rem; margin-bottom: 1.5rem; background: rgba(0,0,0,0.2); padding: 1.5rem; border-radius: 12px; border: 1px solid var(--card-border);">
-                    <div
-                        style="position: relative; width: 80px; height: 80px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: conic-gradient(var(--primary) {{ result.ats_score if result.ats_score else 0 }}%, rgba(255,255,255,0.1) 0);">
-                        <div
-                            style="position: absolute; width: 66px; height: 66px; background: var(--bg-color); border-radius: 50%; display: flex; align-items: center; justify-content: center;">
-                            <span style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">{{
-                                result.ats_score if result.ats_score else 0 }}%</span>
-                        </div>
-                    </div>
-                    <div>
-                        <h4 style="font-size: 1.1rem; margin-bottom: 0.25rem;">ATS Optimization</h4>
-                        <p style="font-size: 0.9rem; color: var(--text-muted);">Based on industry standards</p>
-                    </div>
-                </div>
-
-                {% if result.ai_feedback and "Error" not in result.ai_feedback %}
-                <div class="ai-feedback">{{ result.ai_feedback }}</div>
-                {% else %}
-                <p
-                    style="color: #ef4444; background: rgba(239, 68, 68, 0.1); padding: 1rem; border-radius: 8px; border: 1px solid rgba(239, 68, 68, 0.2);">
-                    <i class="fa-solid fa-triangle-exclamation"></i> AI analysis not available.
-                </p>
-                {% endif %}
-            </div>
-
-            <!-- Right Column: Interactive Chatbot -->
-            <div class="chat-container glass">
-                <div class="chat-header">
-                    <div class="status-dot"></div>
-                    <div>
-                        <h3 style="margin: 0; font-size: 1.1rem; color: var(--text-main);">Career Coach AI</h3>
-                        <span style="font-size: 0.8rem; color: var(--text-muted);">Online &bull; Powered by Groq</span>
-                    </div>
-                </div>
-
-                <div class="chat-messages" id="chatBox">
-                    <div class="message msg-ai">
-                        Hi {{ (result.name or "there").split()[0] }}! I've analyzed your resume. I see you're a great
-                        fit for <strong>{{ result.best_job_role or "your field" }}</strong>. Want to talk about how to
-                        improve your resume, practice interview questions, or explore other roles? Just ask!
-                    </div>
-                </div>
-
-                <div class="chat-input-area">
-                    <input type="text" id="chatInput" placeholder="Ask anything about your career...">
-                    <button class="btn" id="sendBtn" onclick="sendMessage()">
-                        <i class="fa-solid fa-paper-plane"></i>
-                    </button>
-                </div>
-            </div>
+        <div class="panel" data-panel="coach">
+          <div class="chat" id="chatLog">
+            <div class="msg bot">Hi! I've read your resume. Ask me anything, e.g. <em>"Which projects should I put first for a backend role?"</em></div>
+          </div>
+          <form class="chat-form" id="chatForm">
+            <label class="sr-only" for="chatInput">Message</label>
+            <input id="chatInput" autocomplete="off" maxlength="2000" placeholder="Ask your career coach...">
+            <button class="btn btn-primary" type="submit">Send</button>
+          </form>
         </div>
-        {% endif %}
-        <!-- New feature added -->
-        <footer class="footer glass">
-            <p>&copy; 2026 Smart Resume AI &bull; Created by <span
-                    style="color: var(--primary); font-weight: 600;">Lingraj Malipatil</span></p>
-        </footer>
-    </div>
+
+        <div class="panel" data-panel="rewrite" hidden>
+          <form id="rewriteForm" class="stack">
+            <label for="bulletInput">Paste a weak bullet point</label>
+            <textarea id="bulletInput" rows="3" maxlength="500" placeholder="Responsible for working on the backend APIs for the app"></textarea>
+            <button class="btn btn-primary" type="submit">Rewrite it</button>
+          </form>
+          <ol class="options" id="rewriteOptions"></ol>
+        </div>
+
+        <div class="panel" data-panel="letter" hidden>
+          <form id="letterForm" class="stack">
+            <p class="muted small">Uses the job description from the upload form.</p>
+            <label for="tone">Tone</label>
+            <select id="tone">
+              <option value="professional">Professional</option>
+              <option value="enthusiastic">Enthusiastic</option>
+              <option value="concise">Concise</option>
+            </select>
+            <button class="btn btn-primary" type="submit">Write cover letter</button>
+          </form>
+          <pre class="letter" id="letterOut" hidden></pre>
+          <button class="btn btn-ghost small" type="button" data-copy="letterOut" id="copyLetter" hidden>Copy letter</button>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="wrap footer">
+    Built by <a href="https://github.com/Lingu17">Lingraj Malipatil</a> · Flask · Groq
+  </footer>
+
+  <div class="loader" id="loader" hidden>
+    <div class="spinner"></div>
+    <p>Reading your resume...</p>
+  </div>
 </body>
-
 </html>

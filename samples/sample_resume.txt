@@ -1,0 +1,30 @@
+Priya Sharma
+Backend Engineer
+priya.sharma@example.com | +91 98765 43210 | linkedin.com/in/priya-sharma-example | github.com/priya-example
+
+SUMMARY
+Backend engineer with 3 years of experience building Python and Go services on AWS.
+
+EXPERIENCE
+Software Engineer, Example Tech Pvt Ltd (2023 - Present)
+- Built a FastAPI payments service handling 2M requests per day with 99.9% uptime.
+- Reduced PostgreSQL query latency by 45% by adding indexes and caching with Redis.
+- Led migration of 12 microservices to Docker and Kubernetes, cutting deploy time from 40 to 8 minutes.
+- Mentored 3 interns and introduced unit testing with pytest across the team.
+
+Software Engineering Intern, Sample Labs (2022)
+- Developed REST APIs in Django for an internal analytics dashboard used by 300 users.
+- Automated CI/CD with GitHub Actions, saving 5 hours per week.
+
+PROJECTS
+- Resume Parser: Python, pandas and scikit-learn tool that ranks resumes against job posts.
+- Chat App: React and Node.js real-time chat with MongoDB.
+
+SKILLS
+Python, Go, SQL, FastAPI, Django, React, Node.js, PostgreSQL, MongoDB, Redis, AWS, Docker, Kubernetes, Git, Linux, Agile
+
+EDUCATION
+B.E. Computer Science, Visvesvaraya Technological University, 2022
+
+CERTIFICATIONS
+AWS Certified Developer - Associate

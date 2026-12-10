@@ -1,193 +1,222 @@
-// Enhanced UI Interactions for Smart Resume AI
+/* Smart Resume AI front end: no framework, no innerHTML for user or model text. */
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const aiEnabled = document.body.dataset.aiEnabled === 'true';
+  const state = { resumeText: '', report: null, ai: null, history: [] };
 
-document.addEventListener('DOMContentLoaded', function() {
-    // File input styling and filename display
-    const fileInput = document.getElementById('fileInput');
-    const fileNameDisplay = document.getElementById('fileNameDisplay');
-    const uploadBtn = document.querySelector('.btn:not(.btn-secondary)');
-    
-    if (fileInput && fileNameDisplay) {
-        fileInput.addEventListener('change', function(e) {
-            if (e.target.files.length > 0) {
-                fileNameDisplay.textContent = e.target.files[0].name;
-                fileNameDisplay.style.color = '#00f5a0';
-                uploadBtn.style.background = '#00c97b';
-            } else {
-                fileNameDisplay.textContent = 'No file selected';
-                fileNameDisplay.style.color = '#94a3b8';
-                uploadBtn.style.background = '';
-            }
-        });
+  const el = (tag, opts = {}, ...children) => {
+    const node = document.createElement(tag);
+    if (opts.cls) node.className = opts.cls;
+    if (opts.text !== undefined) node.textContent = opts.text;
+    if (opts.style) node.setAttribute('style', opts.style);
+    node.append(...children);
+    return node;
+  };
+  const chip = (t) => el('span', { cls: 'chip', text: t });
+  const title = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+  async function api(url, options) {
+    const res = await fetch(url, options);
+    let data = {};
+    try { data = await res.json(); } catch { /* non-JSON error page */ }
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    return data;
+  }
+
+  // ---------- upload ----------
+  const fileInput = $('fileInput');
+  const dropzone = $('dropzone');
+  const setFile = (file) => {
+    if (!file) return;
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    fileInput.files = dt.files;
+    $('fileLabel').textContent = `${file.name} · ${(file.size / 1024).toFixed(0)} KB`;
+    $('formError').textContent = '';
+  };
+  fileInput.addEventListener('change', () => setFile(fileInput.files[0]));
+  ['dragenter', 'dragover'].forEach((ev) => dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.add('drag'); }));
+  ['dragleave', 'drop'].forEach((ev) => dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.remove('drag'); }));
+  dropzone.addEventListener('drop', (e) => setFile(e.dataTransfer.files[0]));
+
+  $('analyzeForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const file = fileInput.files[0];
+    if (!file) { $('formError').textContent = 'Please choose a resume file.'; return; }
+    if (file.size > 5 * 1024 * 1024) { $('formError').textContent = 'The file is larger than 5 MB.'; return; }
+    const form = new FormData();
+    form.append('resume', file);
+    form.append('job_description', $('jobDescription').value);
+    form.append('use_ai', String(aiEnabled));
+    $('loader').hidden = false;
+    $('analyzeBtn').disabled = true;
+    try {
+      const data = await api('/api/analyze', { method: 'POST', body: form });
+      state.resumeText = data.resume_text;
+      state.report = data.report;
+      state.ai = data.ai;
+      state.history = [];
+      renderReport(data.report);
+      renderAI(data.ai, data.ai_error);
+      $('results').hidden = false;
+      $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (err) {
+      $('formError').textContent = err.message;
+    } finally {
+      $('loader').hidden = true;
+      $('analyzeBtn').disabled = false;
     }
+  });
 
-    // Form submission loading state
-    const uploadForm = document.getElementById('uploadForm');
-    const loader = document.getElementById('loader');
-    if (uploadForm && loader) {
-        uploadForm.addEventListener('submit', function() {
-            loader.style.display = 'flex';
-            document.body.style.overflow = 'hidden';
-            uploadBtn.disabled = true;
-            uploadBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Analyzing...';
-        });
+  // ---------- report ----------
+  function renderReport(r) {
+    const ring = $('scoreRing');
+    ring.style.setProperty('--value', r.score);
+    ring.style.setProperty('--color', r.score >= 70 ? 'var(--ok)' : r.score >= 50 ? 'var(--warn)' : 'var(--bad)');
+    $('scoreValue').textContent = r.score;
+    $('scoreGrade').textContent = r.grade;
+
+    $('breakdown').replaceChildren(...r.breakdown.map((b) => {
+      const ratio = b.points / b.max;
+      const li = el('li', { cls: ratio >= 1 ? 'full' : ratio >= 0.5 ? 'partial' : 'low' },
+        el('span', { text: b.check }),
+        el('span', { cls: 'pts', text: `${b.points}/${b.max}` }),
+        el('span', { cls: 'bar' }, el('i', { style: `width:${Math.max(3, ratio * 100)}%` })));
+      if (b.tip) li.append(el('span', { cls: 'tip', text: b.tip }));
+      return li;
+    }));
+
+    const c = r.contact;
+    const ticks = [
+      ['Email', !!c.email], ['Phone', !!c.phone], ['LinkedIn', c.linkedin], ['GitHub', c.github],
+      ...Object.entries(r.sections).map(([k, v]) => [title(k), v]),
+    ];
+    $('ticks').replaceChildren(...ticks.map(([label, ok]) => el('li', { cls: ok ? 'yes' : 'no', text: label })));
+    const s = r.stats;
+    $('stats').textContent = `${s.words} words · ${s.quantified_results} quantified results · ${s.action_verb_lines} action-verb bullets`;
+
+    $('skillCount').textContent = `(${r.skills.length})`;
+    $('skills').replaceChildren(...(r.skills.length ? r.skills.map(chip) : [el('span', { cls: 'muted', text: 'No known skills found.' })]));
+
+    const m = r.job_match;
+    $('matchCard').hidden = !m;
+    if (m) {
+      $('matchScore').textContent = `${m.score}%`;
+      requestAnimationFrame(() => { $('matchFill').style.width = `${m.score}%`; });
+      $('missingSkills').replaceChildren(...(m.missing_skills.length ? m.missing_skills.map(chip) : [el('span', { cls: 'muted', text: 'None, nice!' })]));
+      $('missingKeywords').replaceChildren(...m.missing.filter((k) => !m.missing_skills.includes(k)).slice(0, 15).map(chip));
     }
+  }
 
-    // Progress bar animations with stagger effect
-    const progressBars = document.querySelectorAll('.progress-bar');
-    progressBars.forEach((bar, index) => {
-        setTimeout(() => {
-            bar.style.width = bar.dataset.target;
-        }, index * 200);
-    });
+  function renderList(id, items) {
+    $(id).replaceChildren(...items.map((t) => el('li', { text: t })));
+  }
 
-    // Skill tags hover animation
-    const skillTags = document.querySelectorAll('.skill-tag');
-    skillTags.forEach(tag => {
-        tag.addEventListener('mouseenter', function() {
-            this.style.transform = 'translateY(-2px) scale(1.05)';
-            this.style.boxShadow = '0 4px 12px rgba(0, 245, 160, 0.3)';
-        });
-        tag.addEventListener('mouseleave', function() {
-            this.style.transform = '';
-            this.style.boxShadow = '';
-        });
-    });
+  function renderAI(ai, error) {
+    $('aiBody').hidden = !ai;
+    $('aiStatus').textContent = ai ? '' : (error || 'AI review is turned off on this server.');
+    if (!ai) return;
+    $('aiName').textContent = ai.name;
+    $('aiHeadline').textContent = ai.headline ? `· ${ai.headline}` : '';
+    $('aiBestRole').textContent = ai.best_job_role || '—';
+    $('aiRoles').replaceChildren(...ai.job_matches.map((m) => {
+      const li = el('li', {},
+        el('span', { text: m.role }), el('strong', { text: `${m.match}%` }),
+        el('span', { cls: 'bar' }, el('i', { style: `width:${m.match}%` })));
+      if (m.reason) li.append(el('small', { text: m.reason }));
+      return li;
+    }));
+    renderList('aiStrengths', ai.strengths);
+    renderList('aiImprovements', ai.improvements);
+    $('aiSummary').textContent = ai.summary_rewrite;
+  }
 
-    // Chat enhancements
-    const chatInput = document.getElementById('chatInput');
-    const sendBtn = document.getElementById('sendBtn');
-    
-    if (chatInput && sendBtn) {
-        // Enter to send
-        chatInput.addEventListener('keypress', function(e) {
-            if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                sendMessage();
-            }
-        });
+  // ---------- export / copy ----------
+  $('downloadBtn').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify({ report: state.report, ai: state.ai }, null, 2)], { type: 'application/json' });
+    const a = el('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'resume-report.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+  document.addEventListener('click', async (e) => {
+    const id = e.target.dataset && e.target.dataset.copy;
+    if (!id) return;
+    try {
+      await navigator.clipboard.writeText($(id).textContent);
+      const old = e.target.textContent;
+      e.target.textContent = 'Copied!';
+      setTimeout(() => { e.target.textContent = old; }, 1200);
+    } catch { /* clipboard blocked */ }
+  });
 
-        // Send button states
-        chatInput.addEventListener('input', function() {
-            sendBtn.disabled = this.value.trim() === '';
-            sendBtn.style.opacity = this.value.trim() ? '1' : '0.5';
-        });
+  // ---------- tabs ----------
+  document.querySelectorAll('.tab').forEach((tab) => tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((t) => { t.classList.toggle('active', t === tab); t.setAttribute('aria-selected', String(t === tab)); });
+    document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.dataset.panel !== tab.dataset.tab; });
+  }));
+
+  // ---------- coach ----------
+  const addMsg = (cls, text) => {
+    const node = el('div', { cls: `msg ${cls}`, text });
+    $('chatLog').append(node);
+    $('chatLog').scrollTop = $('chatLog').scrollHeight;
+    return node;
+  };
+  $('chatForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const message = $('chatInput').value.trim();
+    if (!message) return;
+    $('chatInput').value = '';
+    addMsg('user', message);
+    const pending = addMsg('bot', '…');
+    try {
+      const { reply } = await api('/api/chat', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message, history: state.history, resume_text: state.resumeText }),
+      });
+      pending.textContent = reply;
+      state.history.push({ role: 'user', content: message }, { role: 'assistant', content: reply });
+    } catch (err) {
+      pending.className = 'msg err';
+      pending.textContent = err.message;
     }
+  });
 
-    // Global sendMessage function with enhanced UX
-    window.sendMessage = async function() {
-        const input = document.getElementById('chatInput');
-        const chatBox = document.getElementById('chatBox');
-        const text = input.value.trim();
-        if (!text) return;
-
-        input.disabled = true;
-        input.placeholder = 'Sending...';
-
-        // User message
-        const userMsg = document.createElement('div');
-        userMsg.className = 'message msg-user';
-        userMsg.innerHTML = `<span>${text}</span>`;
-        chatBox.appendChild(userMsg);
-
-        // AI typing indicator
-        const aiTyping = document.createElement('div');
-        aiTyping.className = 'message msg-ai typing-indicator';
-        aiTyping.innerHTML = `
-            <div class="typing-dots">
-                <span></span>
-                <span></span>
-                <span></span>
-            </div>
-        `;
-        chatBox.appendChild(aiTyping);
-        chatBox.scrollTop = chatBox.scrollHeight;
-
-        try {
-            const response = await fetch('/chat', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message: text })
-            });
-            
-            if (!response.ok) throw new Error('Network error');
-            
-            const data = await response.json();
-            
-            // Replace typing with response
-            aiTyping.classList.remove('typing-indicator');
-            aiTyping.innerHTML = data.reply.replace(/\n/g, '<br>');
-            aiTyping.style.color = '';
-            
-            // Auto-scroll
-            chatBox.scrollTop = chatBox.scrollHeight;
-            
-        } catch (error) {
-            aiTyping.innerHTML = '<i class="fa-solid fa-exclamation-triangle"></i> Sorry, I encountered an error. Please try again.';
-            aiTyping.style.color = '#ff6b6b';
-        } finally {
-            input.disabled = false;
-            input.value = '';
-            input.placeholder = 'Ask anything about your career...';
-            input.focus();
-        }
-    };
-
-    // Feature highlights animations
-    const featureCards = document.querySelectorAll('.feature-card');
-    featureCards.forEach((card, index) => {
-        card.style.opacity = '0';
-        card.style.transform = 'translateY(30px)';
-        setTimeout(() => {
-            card.style.transition = 'all 0.6s ease';
-            card.style.opacity = '1';
-            card.style.transform = 'translateY(0)';
-        }, index * 150);
-    });
-});
-
-// Add typing indicator CSS
-const style = document.createElement('style');
-style.textContent = `
-    .typing-indicator {
-        color: var(--text-muted) !important;
+  // ---------- bullet rewriter ----------
+  $('rewriteForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const out = $('rewriteOptions');
+    out.replaceChildren(el('li', { text: 'Rewriting…' }));
+    try {
+      const { options } = await api('/api/rewrite', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bullet: $('bulletInput').value, role: (state.ai && state.ai.best_job_role) || '' }),
+      });
+      out.replaceChildren(...options.map((o) => el('li', { text: o })));
+    } catch (err) {
+      out.replaceChildren(el('li', { cls: 'error', text: err.message }));
     }
-    
-    .typing-dots {
-        display: flex;
-        gap: 4px;
-    }
-    
-    .typing-dots span {
-        width: 8px;
-        height: 8px;
-        background: var(--primary);
-        border-radius: 50%;
-        animation: typing 1.4s infinite ease-in-out;
-    }
-    
-    .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
-    .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
-    
-    @keyframes typing {
-        0%, 60%, 100% { transform: scale(1); }
-        30% { transform: scale(1.3); }
-    }
-    
-    .msg-user span {
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        -webkit-background-clip: text;
-        background-clip: text;
-        -webkit-text-fill-color: transparent;
-    }
-    
-    .feature-card {
-        transition: all 0.3s ease;
-    }
-    
-    .feature-card:hover {
-        transform: translateY(-5px);
-        box-shadow: 0 20px 40px rgba(0, 245, 160, 0.15);
-    }
-`;
-document.head.appendChild(style);
+  });
 
+  // ---------- cover letter ----------
+  $('letterForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const out = $('letterOut');
+    out.hidden = false;
+    out.textContent = 'Writing…';
+    $('copyLetter').hidden = true;
+    try {
+      const { letter } = await api('/api/cover-letter', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resume_text: state.resumeText, job_description: $('jobDescription').value, tone: $('tone').value }),
+      });
+      out.textContent = letter;
+      $('copyLetter').hidden = false;
+    } catch (err) {
+      out.textContent = err.message;
+    }
+  });
+})();
