@@ -31,6 +31,16 @@
 
 ---
 
+## About
+
+A resume checker that explains its score. Upload a PDF, DOCX or TXT resume and get a 0–100 ATS readiness score built from seven transparent checks: contact details, standard sections, skills, quantified impact, action-oriented bullets, length and readability. Each check shows the points it earned and the fix that would earn the rest.
+
+Paste a job post to see your keyword match, the skills you are missing and a step-by-step tailoring plan. Offline tools flag weak bullets, clichés and employment gaps, and suggest likely interview questions. With a Groq API key you also get an AI review, a bullet rewriter, a cover-letter writer and a career coach that knows your resume. A job-search desk tracks applications, reminds you to follow up, drafts emails and compares offers.
+
+**Who it's for:** students and job seekers preparing applications.
+
+**Privacy:** files are parsed in memory and never stored. The rule-based report works without any API key.
+
 ## The product
 
 Applicant tracking systems filter resumes before a person reads them, and most candidates never learn why theirs was skipped.
