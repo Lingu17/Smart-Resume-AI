@@ -120,7 +120,7 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-**Production (Render):** start command `gunicorn app:app`, with `GROQ_API_KEY` set in the service's environment.
+**Production (Render):** start command `gunicorn app:app` (or `python app.py`, which listens on `0.0.0.0` whenever the platform sets `PORT`), with `GROQ_API_KEY` set in the service's environment. Use `/healthz` as the health check path.
 
 | Route | Purpose |
 | :--- | :--- |

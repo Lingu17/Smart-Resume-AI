@@ -130,3 +130,11 @@ def test_phone_detection(text, ok):
 def test_section_headings_in_caps_are_not_penalized():
     r = ats.analyze(SAMPLE)
     assert next(b for b in r["breakdown"] if b["check"] == "Readability")["points"] == 10
+
+
+def test_binds_all_interfaces_only_on_hosting_platforms():
+    import app as app_module
+
+    assert app_module.bind_host({}) == "127.0.0.1"
+    assert app_module.bind_host({"PORT": "10000"}) == "0.0.0.0"
+    assert app_module.bind_host({"PORT": "10000", "HOST": "127.0.0.1"}) == "127.0.0.1"
