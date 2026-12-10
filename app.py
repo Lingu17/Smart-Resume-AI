@@ -9,6 +9,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 import ai
 import ats
+import career_tools
 from resume_parser import ResumeParseError, extract_text
 
 load_dotenv()
@@ -54,7 +55,13 @@ def analyze():
         return _error(str(exc), 422)
 
     report = ats.analyze(text, job_description)
-    result = {"report": report, "resume_text": text, "ai": None, "ai_error": None}
+    result = {
+        "report": report,
+        "tools": career_tools.review(text, job_description, report),
+        "resume_text": text,
+        "ai": None,
+        "ai_error": None,
+    }
     if request.form.get("use_ai", "true") != "false":
         try:
             result["ai"] = ai.ai_review(text, job_description)
@@ -112,6 +119,6 @@ def bind_host(env=os.environ) -> str:
 if __name__ == "__main__":
     app.run(
         host=bind_host(),
-        port=int(os.environ.get("PORT", 5000)),
+        port=int(os.environ.get("PORT", "5000")),
         debug=os.environ.get("FLASK_DEBUG") == "1",
     )

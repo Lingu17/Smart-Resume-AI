@@ -1,0 +1,9 @@
+{
+  "name": "smart-resume-ai",
+  "version": "2.1.0",
+  "private": true,
+  "description": "Front-end unit tests for the Smart Resume AI job search desk.",
+  "scripts": {
+    "test": "node --test \"tests/js/*.test.js\""
+  }
+}

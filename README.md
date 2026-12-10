@@ -49,9 +49,30 @@ Applicant tracking systems filter resumes before a person reads them, and most c
 | **Export** | Download the full report as JSON or print it to PDF. |
 | **Private by design** | Files are parsed in memory and never written to disk; 5 MB limit; PDF, DOCX (including tables) and TXT. |
 
+### Everyday job-search tools
+
+Ten tools for the daily routine of a job search. None of them needs an API key.
+
+| # | Tool | What it does |
+| :--- | :--- | :--- |
+| 1 | **Bullet checker** | Flags each bullet that starts weakly ("Responsible for"), has no number, runs past 25 words, says I/my or uses passive voice. |
+| 2 | **Buzzword finder** | Spots clichés such as "team player" or "results-driven" and says what to write instead. |
+| 3 | **Timeline & gap check** | Reads date ranges like `Jan 2023 – Present` or `06/2020 – 2021`, lists your history, flags gaps over three months, future or reversed dates and mixed date formats. |
+| 4 | **Tailoring plan** | For a pasted job post: use its title, add the missing skills you have, name its key skills in your summary, reach 60%+ keyword match. |
+| 5 | **Interview prep** | About ten likely questions built from your own skills, gaps against the job and your strongest quantified bullet; copy them in one click. |
+| 6 | **Score history** | Each upload's score is remembered, so you see "+6 since last upload" as you improve the resume. |
+| 7 | **Application tracker** | Company, role, link, status (Saved → Applied → Interview → Offer / Rejected) and date, with counts, response rate and CSV export. |
+| 8 | **Follow-up reminders** | "Follow up with Acme: applied 9 days ago", "Send a thank-you within 24 hours", "Apply or remove" for saved jobs, "Reply to the offer". |
+| 9 | **Email templates** | Follow-up, thank-you, referral request, LinkedIn note (kept under 300 characters), offer accept and decline, filled with your details. |
+| 10 | **Offer comparison** | Base, bonus and other pay minus the yearly cost of commuting, shown per year and per month, with the better offer highlighted. |
+
+Tools 1–5 run on the server in [`career_tools.py`](career_tools.py) and come back with every analysis. Tools 6–10 run in the browser ([`static/career.js`](static/career.js)) and keep their data in `localStorage`: only scores and file names are saved, never resume text.
+
 ### A workflow you can follow
 
 **Drop a resume → paste the job post → read the score breakdown and missing skills → rewrite two weak bullets → generate a cover letter → ask the coach what to put first**
+
+**Fix the flagged bullets and clichés → follow the tailoring plan → re-upload and watch the score rise → add the application to the tracker → practise the interview questions → send the thank-you email the reminder suggests**
 
 ## Engineering decisions
 
@@ -118,6 +139,7 @@ Open [http://127.0.0.1:5000](http://127.0.0.1:5000) and try [`samples/sample_res
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest
+npm test                          # browser tools, Node 20+, nothing to install
 ```
 
 **Production (Render):** start command `gunicorn app:app` (or `python app.py`, which listens on `0.0.0.0` whenever the platform sets `PORT`), with `GROQ_API_KEY` set in the service's environment. Use `/healthz` as the health check path.
@@ -126,7 +148,7 @@ python -m pytest
 | :--- | :--- |
 | `GET /` | Web app |
 | `GET /healthz` | Health check, reports whether AI is configured |
-| `POST /api/analyze` | Multipart: `resume` file, optional `job_description` → report, resume text, AI review |
+| `POST /api/analyze` | Multipart: `resume` file, optional `job_description` → report, offline tools (bullets, buzzwords, timeline, tailoring, questions), resume text, AI review |
 | `POST /api/rewrite` | `{"bullet": "...", "role": "..."}` → three rewritten bullets |
 | `POST /api/cover-letter` | `{"resume_text", "job_description", "tone"}` → cover letter |
 | `POST /api/chat` | `{"message", "history", "resume_text"}` → coach reply |
@@ -138,11 +160,13 @@ Smart-Resume-AI/
 ├── app.py                 Flask routes and validation
 ├── ats.py                 Rule-based score, skills, contact, sections, JD match
 ├── ai.py                  Groq review, bullet rewriter, cover letter, coach
+├── career_tools.py        Bullet checker, buzzwords, timeline, tailoring plan, interview prep
 ├── resume_parser.py       In-memory PDF / DOCX / TXT extraction
 ├── templates/index.html   Single-page UI
-├── static/                script.js, style.css
+├── static/                script.js, style.css, career.js (tracker, reminders, emails, offers)
 ├── samples/               Sample resume for trying the app
-├── tests/                 pytest suite
+├── tests/                 pytest suite; tests/js for node:test
+├── package.json           npm test
 ├── requirements.txt       Runtime dependencies
 └── .env.example           Environment variables
 ```

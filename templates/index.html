@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='career.js') }}" defer></script>
   <script src="{{ url_for('static', filename='script.js') }}" defer></script>
 </head>
 <body data-ai-enabled="{{ 'true' if ai_enabled else 'false' }}">
@@ -63,6 +64,7 @@
             <h3>ATS readiness</h3>
             <p class="grade" id="scoreGrade"></p>
             <p class="muted small">Rule-based and explainable: every point comes from a check below.</p>
+            <p class="small trend" id="scoreTrend" hidden></p>
           </div>
         </article>
 
@@ -90,6 +92,36 @@
         <article class="card">
           <h3>Skills detected <span class="count" id="skillCount"></span></h3>
           <div class="chips" id="skills"></div>
+        </article>
+      </div>
+
+      <h2 class="section-title">Fix list</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>Bullet checker <span class="count" id="bulletCount"></span></h3>
+          <ul class="fixes" id="bulletFixes"></ul>
+        </article>
+        <article class="card">
+          <h3>Buzzwords &amp; clichés</h3>
+          <ul class="fixes" id="buzzList"></ul>
+        </article>
+        <article class="card">
+          <h3>Timeline &amp; gaps</h3>
+          <p class="muted small" id="timelineSummary"></p>
+          <ol class="timeline" id="timeline"></ol>
+          <ul class="fixes" id="timelineNotes"></ul>
+        </article>
+        <article class="card" id="tailorCard">
+          <h3>Tailoring plan for this job</h3>
+          <ol class="plan" id="tailorPlan"></ol>
+          <p class="muted small" id="tailorEmpty">Add a job description above to get a step-by-step plan for that posting.</p>
+        </article>
+        <article class="card span-2">
+          <div class="card-head">
+            <h3>Interview prep</h3>
+            <button class="btn btn-ghost small" type="button" id="copyQuestions">Copy questions</button>
+          </div>
+          <ol class="questions" id="questions"></ol>
         </article>
       </div>
 
@@ -152,6 +184,67 @@
           <button class="btn btn-ghost small" type="button" data-copy="letterOut" id="copyLetter" hidden>Copy letter</button>
         </div>
       </section>
+    </section>
+
+    <section class="card desk" id="jobDesk" aria-labelledby="desk-title">
+      <div class="desk-head">
+        <h2 id="desk-title">Job search desk</h2>
+        <p class="muted small">Track applications, get reminders, write emails and compare offers. Everything stays in this browser.</p>
+      </div>
+      <ul class="reminders" id="reminders" aria-live="polite"></ul>
+
+      <div class="tabs" role="tablist">
+        <button role="tab" class="tab active" data-tab="apps" aria-selected="true">Applications</button>
+        <button role="tab" class="tab" data-tab="emails" aria-selected="false">Email templates</button>
+        <button role="tab" class="tab" data-tab="offers" aria-selected="false">Compare offers</button>
+      </div>
+
+      <div class="panel" data-panel="apps">
+        <form id="appForm" class="app-form">
+          <input id="appCompany" placeholder="Company" maxlength="80" aria-label="Company">
+          <input id="appRole" placeholder="Role" maxlength="80" aria-label="Role">
+          <input id="appLink" placeholder="Job link (optional)" maxlength="300" aria-label="Job link">
+          <select id="appStatus" aria-label="Status"></select>
+          <input id="appDate" type="date" aria-label="Date">
+          <button class="btn btn-primary" type="submit">Add</button>
+        </form>
+        <p class="error small" id="appError" role="alert"></p>
+        <p class="muted small" id="appStats"></p>
+        <div class="table-wrap">
+          <table class="apps">
+            <thead><tr><th>Company</th><th>Role</th><th>Status</th><th>Since</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody id="appRows"></tbody>
+          </table>
+        </div>
+        <p class="muted small" id="appsEmpty">No applications yet. Add the first one above.</p>
+        <button class="btn btn-ghost small" type="button" id="appsCsv">Export CSV</button>
+      </div>
+
+      <div class="panel" data-panel="emails" hidden>
+        <div class="field-grid">
+          <label>Template <select id="emKind"></select></label>
+          <label>Your name <input id="emName" maxlength="60"></label>
+          <label>Company <input id="emCompany" maxlength="60"></label>
+          <label>Role <input id="emRole" maxlength="60"></label>
+          <label>Contact name <input id="emContact" maxlength="60" placeholder="optional"></label>
+          <label>Specific detail <input id="emDetail" maxlength="160" placeholder="e.g. the payments platform"></label>
+        </div>
+        <p class="em-subject" id="emSubject"></p>
+        <pre class="letter" id="emBody"></pre>
+        <button class="btn btn-ghost small" type="button" id="emCopy">Copy email</button>
+      </div>
+
+      <div class="panel" data-panel="offers" hidden>
+        <p class="muted small">Yearly amounts. Commute cost = office days per week × cost per day × 46 working weeks.</p>
+        <div class="offers" id="offerInputs"></div>
+        <div class="table-wrap">
+          <table class="apps">
+            <thead><tr><th>Offer</th><th>Yearly total</th><th>Commute</th><th>Real value</th><th>Per month</th></tr></thead>
+            <tbody id="offerRows"></tbody>
+          </table>
+        </div>
+        <p class="best" id="offerBest" aria-live="polite"></p>
+      </div>
     </section>
   </main>
 
