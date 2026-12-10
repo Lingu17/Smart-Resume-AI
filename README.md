@@ -81,7 +81,7 @@ flowchart LR
 
 | Layer | Technology |
 | :--- | :--- |
-| Frontend | HTML, CSS and vanilla JavaScript, light and dark themes ([`templates/`](templates), [`static/`](static)) |
+| Frontend | HTML, CSS and vanilla JavaScript with a clean light theme ([`templates/`](templates), [`static/`](static)) |
 | Backend | Python, Flask, Werkzeug |
 | Scoring | Deterministic rules in [`ats.py`](ats.py) |
 | AI | Groq API, `llama-3.1-8b-instant` (override with `GROQ_MODEL`) |
